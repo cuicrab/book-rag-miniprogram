@@ -15,7 +15,8 @@ router = APIRouter(prefix="/api", tags=["chat"])
 
 def _resolve_config(req: ChatRequest):
     try:
-        return build_config(req.preset, req.config)
+        overrides = req.config.overrides() if req.config is not None else None
+        return build_config(req.preset, overrides)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
 

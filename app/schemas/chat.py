@@ -1,9 +1,32 @@
 from dataclasses import asdict
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.rag.types import ChatResult
+
+
+class PipelineConfigOverride(BaseModel):
+    """可选：覆盖 PipelineConfig 的单个字段；未填（None）的字段沿用 preset。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    dense: bool | None = None
+    bm25: bool | None = None
+    rerank: bool | None = None
+    rewrite: bool | None = None
+    dense_top_k: int | None = Field(default=None, ge=1, le=100)
+    bm25_top_k: int | None = Field(default=None, ge=1, le=100)
+    rrf_k: int | None = Field(default=None, ge=1)
+    fused_top_k: int | None = Field(default=None, ge=1, le=100)
+    rerank_top_k: int | None = Field(default=None, ge=1, le=50)
+    score_threshold: float | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    max_output_tokens: int | None = Field(default=None, ge=50, le=4000)
+    history_turns: int | None = Field(default=None, ge=0, le=20)
+
+    def overrides(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True)
 
 
 class ChatRequest(BaseModel):
@@ -11,7 +34,7 @@ class ChatRequest(BaseModel):
     session_id: str | None = None
     book_id: int | None = None  # 伴读模式下绑定的当前书
     preset: str = "full"  # 消融预设：llm_only / basic_rag / hybrid / hybrid_rerank / full
-    config: dict[str, Any] | None = None  # 可选：覆盖 PipelineConfig 的单个字段
+    config: PipelineConfigOverride | None = None  # 可选：覆盖 PipelineConfig 的单个字段
 
 
 class TraceOut(BaseModel):

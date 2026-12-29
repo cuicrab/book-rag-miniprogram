@@ -7,6 +7,7 @@
 ### 变更
 
 - `.gitignore` 补充忽略 `.env.*`（保留 `.env.example` 模板），避免本地密钥文件被误提交
+- `/api/chat` 的 `config` 覆盖字段改为类型化模型 `PipelineConfigOverride`（未知字段直接 422），Swagger `/docs` 不再生成 `additionalProp1` 占位示例
 
 ### 修复
 
