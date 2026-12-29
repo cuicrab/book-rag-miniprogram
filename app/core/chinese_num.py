@@ -6,6 +6,9 @@ def cn_to_int(s: str) -> int | None:
     """阿拉伯数字或中文数字（≤ 9999）转整数：'二十' → 20，'一百零三' → 103。"""
     if s.isdigit():
         return int(s)
+    if all(ch in _CN_DIGITS for ch in s):
+        # 逐位简写（Gutenberg 常见）：“二七” = 27，“三〇” = 30，“一一” = 11
+        return int("".join(str(_CN_DIGITS[ch]) for ch in s))
     total, cur = 0, 0
     for ch in s:
         if ch in _CN_DIGITS:

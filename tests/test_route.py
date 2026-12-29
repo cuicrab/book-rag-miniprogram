@@ -10,6 +10,10 @@ def test_parse_chapter_ref_arabic_and_chinese():
     assert parse_chapter_ref("西游记第20回主角干了啥") == {"chapter_no": 20, "chapter_label": "回", "raw": "第20回"}
     assert parse_chapter_ref("第二十回讲了什么")["chapter_no"] == 20
     assert parse_chapter_ref("第一百零三章")["chapter_no"] == 103
+    # 逐位简写（Gutenberg 文本里第 27 回写作“第二七回”）
+    assert parse_chapter_ref("第二七回 尸魔三戏唐三藏")["chapter_no"] == 27
+    assert parse_chapter_ref("第三〇回讲了什么")["chapter_no"] == 30
+    assert parse_chapter_ref("第一一回")["chapter_no"] == 11
     assert parse_chapter_ref("这本书讲了什么") is None
 
 
