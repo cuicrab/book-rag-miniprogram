@@ -4,7 +4,7 @@ from app.rag.types import Candidate
 
 def cand(cid: int) -> Candidate:
     return Candidate(
-        chunk_id=cid, book_id=1, text=f"原文{cid}", score=0.9, book_title="西游记", chapter_label="第20回", page_start=245
+        chunk_id=cid, book_id=1, text=f"原文{cid}", score=0.9, book_title="西游记", chapter_no=20, chapter_label="回", page_start=245
     )
 
 
@@ -24,4 +24,5 @@ def test_resolve_citations_drops_out_of_range_markers():
     cleaned, cits = resolve_citations("依据[1]和[9]，还有[1]。", [cand(101), cand(102)])
     assert "[9]" not in cleaned
     assert [x.marker for x in cits] == [1]
-    assert cits[0].chunk_id == 101 and cits[0].page_start == 245 and cits[0].chapter_label == "第20回"
+    assert cits[0].chunk_id == 101 and cits[0].page_start == 245
+    assert cits[0].chapter_no == 20 and cits[0].chapter_label == "回" and cits[0].chapter_title == ""

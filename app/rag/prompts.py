@@ -49,7 +49,9 @@ def format_candidates(candidates: list[Candidate]) -> str:
     blocks = []
     for i, c in enumerate(candidates, start=1):
         header = f"[{i}] 《{c.book_title}》"
-        if c.chapter_label:
+        if c.chapter_no and c.chapter_label:
+            header += f" 第{c.chapter_no}{c.chapter_label}"
+        elif c.chapter_label:
             header += f" {c.chapter_label}"
         if c.chapter_title:
             header += f" {c.chapter_title}"

@@ -27,6 +27,7 @@ class CitationOut(BaseModel):
     book_id: int
     book_title: str = ""
     author: str = ""
+    chapter_no: int | None = None
     chapter_label: str = ""
     chapter_title: str = ""
     page_start: int | None = None

@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/bishe"
     redis_url: str = "redis://localhost:6379/0"
+    local_store_dir: str = "data/store"  # 第 1 周本地 JSON 书库目录（相对项目根目录）
 
     llm_base_url: str = "https://api.deepseek.com"
     llm_api_key: str = ""

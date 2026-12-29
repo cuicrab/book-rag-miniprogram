@@ -24,7 +24,8 @@ class Candidate:
     score: float = 0.0
     book_title: str = ""
     author: str = ""
-    chapter_label: str = ""
+    chapter_no: int | None = None
+    chapter_label: str = ""  # 回 / 章 / 节
     chapter_title: str = ""
     page_start: int | None = None
     page_end: int | None = None
@@ -48,6 +49,7 @@ class Citation:
     book_id: int
     book_title: str = ""
     author: str = ""
+    chapter_no: int | None = None
     chapter_label: str = ""
     chapter_title: str = ""
     page_start: int | None = None

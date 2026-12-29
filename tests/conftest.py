@@ -1,5 +1,8 @@
 import os
+import tempfile
 
 # 测试一律走离线 FakeLLM，不触达真实模型接口
 os.environ["LLM_API_KEY"] = ""
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/bishe_test")
+# 测试不读真实的本地书库，避免依赖本机 data/ 目录
+os.environ["LOCAL_STORE_DIR"] = tempfile.mkdtemp(prefix="bishe_test_store_")

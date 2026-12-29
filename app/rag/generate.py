@@ -60,6 +60,7 @@ def resolve_citations(body: str, candidates: list[Candidate]) -> tuple[str, list
                         book_id=c.book_id,
                         book_title=c.book_title,
                         author=c.author,
+                        chapter_no=c.chapter_no,
                         chapter_label=c.chapter_label,
                         chapter_title=c.chapter_title,
                         page_start=c.page_start,

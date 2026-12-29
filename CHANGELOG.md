@@ -6,11 +6,28 @@
 
 ### 计划中
 
-- `ingest/` 离线建库流水线：EPUB 解析、章节切分、bge-m3 嵌入入库
 - `PgHybridRetriever`：pgvector 稠密检索 + BM25 稀疏检索 + 元数据前置过滤 + RRF 融合
+- bge-m3 嵌入（本地 FlagEmbedding 或云端 embedding API）与增量建库
 - 接入 bge-reranker-v2-m3 重排
 - `/api/chat` 会话历史与 `answer_logs` 落库
 - 小程序流式输出（`enableChunked`）与可点击引用卡片
+
+## [0.2.0] - 2026-12-30
+
+### 新增
+
+- `ingest/` 单本书离线建库链路：TXT / EPUB 解析（剥离 Gutenberg 声明、繁体转简体、按回目重建章节树）、章节内切分（默认约 500 字、12% 重叠、拼接上下文头）、本地 JSON 书库 `ingest/store.py`
+- 命令行入库 `python -m ingest.run --path <txt|epub>`，支持 `--book-id`、元数据覆盖与自动编号
+- `LocalBM25Retriever`：本地书库 + jieba 分词 + rank_bm25 内存检索；伴读按 `book_id` / 章节号过滤，发现按题材 / 篇幅 / 难度 / 适读年龄过滤
+- 中文数字工具 `app/core/chinese_num.py`（路由与文档解析共用）
+- Candidate / Citation 补齐 `chapter_no`，Prompt 与引用显示“第20回 黄风岭唐僧有难”
+- 解析、切分、本地检索的单元测试
+
+### 变更
+
+- `build_pipeline` 默认检索器由 `NullRetriever` 切换为 `LocalBM25Retriever`
+- `Settings` 新增 `LOCAL_STORE_DIR`（默认 `data/store`）
+- `pyproject.toml`：`ingest` 依赖组新增 `opencc-python-reimplemented`，`pymupdf` 拆到独立 `pdf` 可选组
 
 ## [0.1.0] - 2026-12-30
 

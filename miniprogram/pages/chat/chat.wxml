@@ -4,7 +4,7 @@
       <text user-select>{{item.content}}</text>
       <view wx:if="{{item.citations.length}}" class="citations">
         <view wx:for="{{item.citations}}" wx:for-item="c" wx:key="marker" class="citation">
-          [{{c.marker}}]《{{c.book_title}}》{{c.chapter_label}}<block wx:if="{{c.page_start}}"> 第{{c.page_start}}页</block>
+          [{{c.marker}}]《{{c.book_title}}》第{{c.chapter_no}}{{c.chapter_label}}<block wx:if="{{c.page_start}}"> 第{{c.page_start}}页</block>
         </view>
       </view>
     </view>

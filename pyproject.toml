@@ -24,13 +24,16 @@ dependencies = [
 
 [project.optional-dependencies]
 ingest = [
-    "pymupdf>=1.24",
     "ebooklib>=0.18",
     "beautifulsoup4>=4.12",
     "lxml>=5.0",
     "jieba>=0.42",
     "rank-bm25>=0.2.2",
     "chardet>=5.0",
+    "opencc-python-reimplemented>=0.1.7",
+]
+pdf = [
+    "pymupdf>=1.24",
 ]
 models = [
     "FlagEmbedding>=1.2.10",

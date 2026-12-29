@@ -3,10 +3,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app.core.chinese_num import cn_to_int
 from app.rag.types import Mode, RouteDecision, Subtask
 
-_CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-_CN_UNITS = {"十": 10, "百": 100, "千": 1000}
 _CHAPTER_RE = re.compile(r"第\s*([0-9零〇一二三四五六七八九十百千两]+)\s*([回章节卷部篇集])")
 
 _GENRE_WORDS = (
@@ -40,28 +39,11 @@ def detect_mode(book_id: int | None) -> Mode:
     return "companion" if book_id is not None else "discover"
 
 
-def _cn_to_int(s: str) -> int | None:
-    if s.isdigit():
-        return int(s)
-    total, cur = 0, 0
-    for ch in s:
-        if ch in _CN_DIGITS:
-            cur = _CN_DIGITS[ch]
-        elif ch in _CN_UNITS:
-            if cur == 0:
-                cur = 1
-            total += cur * _CN_UNITS[ch]
-            cur = 0
-        else:
-            return None
-    return total + cur
-
-
 def parse_chapter_ref(query: str) -> dict[str, Any] | None:
     m = _CHAPTER_RE.search(query)
     if not m:
         return None
-    n = _cn_to_int(m.group(1))
+    n = cn_to_int(m.group(1))
     if n is None:
         return None
     return {"chapter_no": n, "chapter_label": m.group(2), "raw": m.group(0)}
