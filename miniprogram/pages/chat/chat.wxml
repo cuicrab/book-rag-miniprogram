@@ -1,0 +1,16 @@
+<view class="page">
+  <scroll-view class="messages" scroll-y scroll-into-view="{{scrollTo}}">
+    <view wx:for="{{messages}}" wx:key="id" id="msg-{{index}}" class="msg {{item.role}}">
+      <text user-select>{{item.content}}</text>
+      <view wx:if="{{item.citations.length}}" class="citations">
+        <view wx:for="{{item.citations}}" wx:for-item="c" wx:key="marker" class="citation">
+          [{{c.marker}}]《{{c.book_title}}》{{c.chapter_label}}<block wx:if="{{c.page_start}}"> 第{{c.page_start}}页</block>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="input-bar">
+    <input class="input" value="{{input}}" bindinput="onInput" placeholder="问点什么…" confirm-type="send" bindconfirm="onSend" />
+    <button size="mini" type="primary" loading="{{sending}}" bindtap="onSend">发送</button>
+  </view>
+</view>

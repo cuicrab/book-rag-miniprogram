@@ -1,0 +1,14 @@
+{
+  "description": "基于 RAG 的在线图书智能问答小程序",
+  "projectname": "book-rag-miniprogram",
+  "appid": "touristappid",
+  "compileType": "miniprogram",
+  "libVersion": "3.0.0",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  }
+}
