@@ -1,0 +1,11 @@
+#!/bin/sh
+# 署名红线：提交说明不得包含 AI/工具/第三方的联合作者、签署或生成声明，作者只能是本人 cuicrab。
+msg_file="$1"
+pattern='^[[:space:]]*(co-authored-by|signed-off-by|generated-by)[[:space:]]*:|noreply@anthropic\.com|anthropic|claude[ -]?code|generated with|由[[:space:]]*claude|claude[[:space:]]*(协助|生成|贡献)'
+if grep -nEi "$pattern" "$msg_file" >/dev/null 2>&1; then
+  echo "提交被拒绝：提交说明中不得出现 Co-Authored-By / 生成声明 / Claude / Anthropic 等署名，作者只能是本人 cuicrab。" >&2
+  echo "违规行：" >&2
+  grep -nEi "$pattern" "$msg_file" >&2
+  exit 1
+fi
+exit 0

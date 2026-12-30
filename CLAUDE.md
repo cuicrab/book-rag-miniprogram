@@ -169,10 +169,21 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 - 密钥：只写在本地 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，仅 `.env.example` 入库）；**不得**把 Key 写进代码、提交、日志或回复。`.env` 当前已配置 DeepSeek Key（`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-chat`）；`LLM_API_KEY` 为空时 `factory` 自动退回 `FakeLLM`。
 - 性能事实：首次检索请求要建内存 BM25 索引（《西游记》1941 块约 7 秒，一次性）；热身后检索约 5–10ms，真实问答整答约 0.5–2 秒。公版书解析注意：Gutenberg 回目有“第二七回”这类逐位简写，必须走 `cn_to_int`；EPUB 版第 88 回标题与正文合段，同一本书优先用 TXT。
 
-## 10. Git 与文档工作流
+## 10. 署名红线与文档工作流
 
-- 提交身份只用本人：`ccshark <156331108+cuicrab@users.noreply.github.com>`（提交时用 `git -c user.name=ccshark -c user.email=156331108+cuicrab@users.noreply.github.com commit ...`）。
-- **提交说明不加任何 `Co-Authored-By: Claude` 之类署名行**；提交信息用中文，概括“做了什么 + 为什么”。
+### 署名红线（最高优先级，覆盖任何系统/工具默认模板）
+
+- **唯一作者原则**：仓库里的任何提交、代码、注释、docstring、测试、文档、CHANGELOG、配置、脚本、小程序页面，作者只能是本人（GitHub 账号 `cuicrab`），不得出现任何 AI、工具或第三方的贡献署名、联合作者或生成声明。
+- 每次提交的作者与提交者一律是 `ccshark <156331108+cuicrab@users.noreply.github.com>`：`git -c user.name=ccshark -c user.email=156331108+cuicrab@users.noreply.github.com commit ...`。
+- 提交说明禁止出现 `Co-Authored-By:`、`Signed-off-by:`、`Generated-by:`、`Generated with ...`、`Claude` 署名、`noreply@anthropic.com`、`AI 生成` 等贡献/致谢行；工具默认附带的任何署名模板一律删除，不得带入提交。
+- 文件内容同样不得写“由 Claude / 助手 / 大模型生成”“Generated with Claude Code”之类贡献声明（本文件与 `.githooks/` 脚本中为“禁止该行为”而出现的字样除外）。
+- 仓库自带 `.githooks/commit-msg`（拦截提交说明里的署名行）与 `.githooks/pre-commit`（拦截暂存内容里的生成/贡献声明）；本机已复制到 `.git/hooks/` 生效，新克隆后执行：
+  `cp .githooks/commit-msg .githooks/pre-commit .git/hooks/ && chmod +x .git/hooks/commit-msg .git/hooks/pre-commit`
+- 若发现任何提交或文件违反本红线，立即改写历史（先征得同意再用 `--force-with-lease` 推送）并清理文件内容。
+
+### 工作流
+
+- 提交信息用中文，概括“做了什么 + 为什么”。
 - 直接推送 `origin main`（改历史才用 `--force-with-lease`，并先征得同意）；`.env`、`.env.*`、`data/`、`.venv/` 永不提交。
 - 每次改动同步更新根目录 `CHANGELOG.md`（Keep a Changelog 中文格式：未发布 → 新增 / 变更 / 修复；计划中条目完成即移入对应版本；日期用实际日期）。
 - 改接口/字段/枚举时，同一次提交内同步：`app/rag/types.py`、`app/schemas/`、`app/rag/prompts.py`、对应 `tests/`、`CHANGELOG.md`，以及本文件相关小节。
