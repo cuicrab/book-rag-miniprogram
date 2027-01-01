@@ -4,6 +4,16 @@
 
 ## [未发布]
 
+### 计划中
+
+- PostgreSQL + pgvector 版混合检索（本地内存版 dense + BM25 + RRF 已实现，见 `LocalHybridRetriever`）
+- bge-m3（1024 维）云端/GPU 嵌入实测与切换、增量建库（当前本地用 `bge-small-zh-v1.5`）
+- 接入 bge-reranker-v2-m3 重排
+- PostgreSQL 版 `sessions / messages / answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录）
+- 小程序流式输出（`enableChunked`）与可点击引用卡片
+
+## [0.3.0] - 2027-01-01
+
 ### 新增
 
 - `CLAUDE.md` 项目底层约定：定位、当前状态、技术选型（已用/计划/不用）、目录职责、术语与枚举、命名约定、数据契约与引用协议、API 契约、运行环境、Git 工作流与防幻觉规则
@@ -27,14 +37,6 @@
 ### 修复
 
 - 中文数字解析支持逐位简写（“第二七回”→ 27、“第三〇回”→ 30、“第一一回”→ 11），修复 Gutenberg 版《西游记》第 11–13、21–29、31–39 等回章节号错位、引用显示错误回目的问题
-
-### 计划中
-
-- PostgreSQL + pgvector 版混合检索（本地内存版 dense + BM25 + RRF 已实现，见 `LocalHybridRetriever`）
-- bge-m3（1024 维）云端/GPU 嵌入实测与切换、增量建库（当前本地用 `bge-small-zh-v1.5`）
-- 接入 bge-reranker-v2-m3 重排
-- PostgreSQL 版 `sessions / messages / answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录）
-- 小程序流式输出（`enableChunked`）与可点击引用卡片
 
 ## [0.2.0] - 2026-12-30
 
