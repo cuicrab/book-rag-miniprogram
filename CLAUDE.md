@@ -19,9 +19,9 @@
 | TXT/EPUB 解析、繁转简、按回目切章、章节内切分、本地 JSON 书库 | PostgreSQL + pgvector 建库与检索（`PgHybridRetriever` 仍是 `NotImplementedError`） |
 | `LocalBM25Retriever` 内存 BM25 + 章节过滤 + 元数据过滤 | 稠密向量检索（bge-m3 / 云端 embedding）、RRF 融合 |
 | 完整 RAG 管线（路由→改写→检索→重排(空)→拒答→生成→引用校验→整形） | 重排（bge-reranker-v2-m3 未接入，`reranker=None`） |
-| DeepSeek 真实问答 + `[n]` 引用回填（单本《西游记》，book_id=1） | `/api/chat` 会话历史与 `answer_logs` 落库（目前 `history=[]`，未写库） |
+| DeepSeek 真实问答 + `[n]` 引用回填（《西游记》book_id=1）；本地会话历史与 `answer_logs` 落盘（`data/records/`） | Postgres 版 `sessions/messages/answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录） |
 | `/api/chat`、`/api/chat/stream`（SSE）、`/api/books*`、`/api/admin/*`、`/health` | 小程序流式输出（当前非流式调 `/api/chat`） |
-| `eval/` 指标函数与评测脚本、25 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
+| `eval/` 指标函数与评测脚本、29 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
 
 已知数据：`data/raw/xiyouji.txt`（Gutenberg #23962，繁体原文已转简体）入库为 `book_id=1`，100 回、1941 个片段，平均约 425 字。`data/` 与 `.env` 不进仓库。
 
@@ -40,7 +40,8 @@ app/
 ├── core/
 │   ├── config.py        # Settings（.env）：DATABASE_URL、REDIS_URL、LOCAL_STORE_DIR、LLM_*、EMBEDDING_*、RERANKER_*
 │   ├── db.py            # 惰性 SQLAlchemy engine / get_db
-│   └── chinese_num.py   # cn_to_int：中文数字与逐位简写（“二七”=27、“三〇”=30）
+│   ├── chinese_num.py   # cn_to_int：中文数字与逐位简写（“二七”=27、“三〇”=30）
+│   └── records.py       # RecordStore：本地会话 data/records/sessions/*.json 与 answer_logs.jsonl 落盘
 ├── models/tables.py     # 六张表：books / chapters / chunks / chat_sessions / messages / answer_logs
 ├── providers/           # 模型接口抽象：LLMProvider / EmbeddingProvider / Reranker
 │   ├── openai_compat.py # OpenAICompatLLM（DeepSeek 等）
@@ -48,7 +49,7 @@ app/
 │   └── bge.py           # BgeM3Embedder / BgeReranker（需 pip install -e ".[models]"，未接入主链路）
 ├── schemas/             # Pydantic 请求/响应：chat.py（ChatRequest/ChatResponse/CitationOut/…）、book.py
 ├── api/
-│   ├── chat.py          # POST /api/chat、POST /api/chat/stream（SSE）
+│   ├── chat.py          # POST /api/chat、POST /api/chat/stream（SSE；读写会话历史与 answer_logs）
 │   ├── books.py         # GET /api/books、GET /api/books/{book_id}（读 Postgres）
 │   └── admin.py         # GET /api/admin/logs、GET /api/admin/stats（读 Postgres）
 └── rag/                 # RAG 核心（纯 Python 显式管线）
@@ -117,7 +118,7 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 - ID 规则：本地书库 `chunk_id = book_id * 100_000 + 序号(1起)`；`chapter_id = book_id * 1000 + sort_order`。Postgres 表列名与本地 JSON 字段同名（`chunk_id`、`book_id`、`chapter_no`、`chapter_label`、`chapter_title`、`context_header`、`token_count`、`page_start`、`page_end`…）。
 - 章节字段语义：`chapter_no` 是整数回目号，`chapter_label` 只是 `回/章/节` 单字（**不是**“第20回”整串）；展示统一拼 `f"第{chapter_no}{chapter_label}"`。
 - API：资源路径用小写复数（`/api/books`、`/api/chat`、`/api/admin/logs`）；JSON 字段 `snake_case`；SSE 事件名 `session|meta|delta|citations|books|done|error`。
-- 环境变量：大写下划线（`LLM_API_KEY`、`LOCAL_STORE_DIR`、`DATABASE_URL`…），与 `Settings` 字段名大小写不敏感对应；`.env` 模板是 `.env.example`。
+- 环境变量：大写下划线（`LLM_API_KEY`、`LOCAL_STORE_DIR`、`RECORD_DIR`、`DATABASE_URL`…），与 `Settings` 字段名大小写不敏感对应；`.env` 模板是 `.env.example`。
 
 ## 7. 数据契约
 
@@ -141,6 +142,11 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 
 **Postgres 六张表**（`app/models/tables.py`，字段以代码为准）：`books`（元数据 + 模拟馆藏/价格/评分，`source` 标注来源）、`chapters`、`chunks`（`embedding Vector(1024)`）、`chat_sessions`（`book_id` 可空 = 当前书）、`messages`、`answer_logs`（问题、改写、候选人、prompt、raw_output、answer、citations、books、耗时、tokens、model、config）。
 
+**本地会话与日志 `data/records/`**（`app/core/records.py: RecordStore`，Postgres 未接入前的落盘实现）：
+
+- `sessions/{session_id}.json`：`{session_id, book_id, turn, messages: [{turn, role, content, created_at}], created_at, updated_at}`；`session_id` 只允许 `[A-Za-z0-9_-]{1,64}`，其他值取 sha1 作文件名；`book_id` 是会话绑定的当前书，`null` 表示发现模式。
+- `answer_logs.jsonl`：每行一条，字段对齐 `answer_logs` 表：`session_id, question, rewritten_query, mode, subtask, refused, answer, citations, books, candidates`（按阶段 `{stage, returned, candidates:[{chunk_id, book_id, score, source}]}`）`, prompt, raw_output, latency_ms, prompt_tokens, completion_tokens, model, config, trace, created_at`；流式接口暂不落 `prompt / raw_output / tokens`（为 `null` / `0`）。
+
 **引用协议（防幻觉核心，不要改坏）**：
 1. Prompt 把候选片段按 `[1]…[n]` 编号（`prompts.format_candidates`：`[i] 《书名》 第X回 标题（第a-b页）` + 正文）。
 2. 模型正文中用 `[n]` 标注，编号只能取候选序号；发现模式可另起一行输出 ```json {"books":[{"candidate":3,"reason":"..."}]}```（`candidate` 同样只是候选序号，不是 book_id）。
@@ -151,8 +157,11 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 
 ## 8. API 契约
 
-- `POST /api/chat`：请求 `{query, session_id?, book_id?, preset="full", config?}`；`config` 是 `PipelineConfigOverride`（13 个可选字段，未填沿用 preset，未知字段 422）。响应 `ChatResponse`：`session_id, answer, citations[], books[], refused, mode, subtask, rewritten_query, trace[], prompt_tokens, completion_tokens, model`。目前不读历史、不落库（`history=[]`，TODO 第 5 周）。
-- `POST /api/chat/stream`：SSE `data: {event, data}`；先 `session`，再 `meta`、若干 `delta`、`citations`、`books`、`done`（拒答时 `meta → delta → done`）。已知 TODO：尾部 ```json 块会随 delta 下发，前端需隐藏。
+- `POST /api/chat`：请求 `{query, session_id?, book_id?, history?, preset="full", config?}`；`config` 是 `PipelineConfigOverride`（13 个可选字段，未填沿用 preset，未知字段 422）；`history` 为 `[{role: "user"|"assistant", content}]`，显式传入时优先于会话历史。响应 `ChatResponse`：`session_id, answer, citations[], books[], refused, mode, subtask, rewritten_query, trace[], prompt_tokens, completion_tokens, model`。
+  - 多轮与绑定：`session_id` 缺省则新建；`book_id` 省略=沿用会话绑定的当前书，显式 `null`=解绑回发现模式，传值=更新绑定；历史取会话最近 `history_turns`（默认 4）轮。
+  - 落盘：每轮把 user/assistant 消息写回会话并追加一条 `answer_logs.jsonl`（含 prompt、raw_output、完整候选 trace、耗时、tokens、config）；落盘失败只记 warning，不影响回答返回。
+  - 历史回答里的 `[n]` 在组装回答/改写 Prompt 时由 `prompts.clean_history_content` 剥离，避免旧编号干扰本次引用。
+- `POST /api/chat/stream`：请求字段同上；SSE `data: {event, data}`，先 `session`（含 `session_id, book_id`），再 `meta`、若干 `delta`、`citations`、`books`、`done`（拒答时 `meta → delta → done`）；同样读写会话与日志（`done` 后落盘，流式暂不落 `prompt/raw_output/tokens`）。已知 TODO：尾部 ```json 块会随 delta 下发，前端需隐藏。
 - `GET /health` → `{"status":"ok"}`；`GET /api/books?q=&limit=&offset=`、`GET /api/books/{book_id}`、`GET /api/admin/logs?limit=`、`GET /api/admin/stats`（读 Postgres，本地无库时不可用）。
 
 ## 9. 运行、依赖与环境
@@ -164,7 +173,7 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
   可选依赖组：`dev`（pytest/pytest-asyncio）、`ingest`（ebooklib/bs4/lxml/jieba/rank-bm25/chardet/opencc）、`pdf`（pymupdf，体积大，用时再装）、`models`（FlagEmbedding+torch，本机 Intel Mac 未装）、`eval`（ragas）。
 - 启动：`.venv/bin/python -m uvicorn app.main:app --reload --port 8000`（**不要**直接 `python app/main.py`）；Swagger 在 `/docs`。
 - 入库：`.venv/bin/python -m ingest.run --path data/raw/xiyouji.txt --book-id 1 --title 西游记 --author 吴承恩 --genre 古典小说 --length-class 长篇 --difficulty 中等 --age-range 初中`。同一 `book_id` 重跑会覆盖对应 JSON。
-- 测试：`.venv/bin/python -m pytest -q`（当前 25 个用例，全部离线：conftest 强制 `LLM_API_KEY=""` 并把 `LOCAL_STORE_DIR` 指向临时目录）。
+- 测试：`.venv/bin/python -m pytest -q`（当前 29 个用例，全部离线：conftest 强制 `LLM_API_KEY=""` 并把 `LOCAL_STORE_DIR`、`RECORD_DIR` 指向临时目录）。
 - 评测：`.venv/bin/python -m eval.run_eval --testset eval/testset.example.jsonl --preset full --out eval/runs/dev.jsonl`。
 - 密钥：只写在本地 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，仅 `.env.example` 入库）；**不得**把 Key 写进代码、提交、日志或回复。`.env` 当前已配置 DeepSeek Key（`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-chat`）；`LLM_API_KEY` 为空时 `factory` 自动退回 `FakeLLM`。
 - 性能事实：首次检索请求要建内存 BM25 索引（《西游记》1941 块约 7 秒，一次性）；热身后检索约 5–10ms，真实问答整答约 0.5–2 秒。公版书解析注意：Gutenberg 回目有“第二七回”这类逐位简写，必须走 `cn_to_int`；EPUB 版第 88 回标题与正文合段，同一本书优先用 TXT。

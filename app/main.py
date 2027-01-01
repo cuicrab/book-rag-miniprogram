@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import admin, books, chat
 from app.core.config import get_settings
+from app.core.records import RecordStore
 from app.rag.factory import build_pipeline
 
 
@@ -13,6 +14,7 @@ from app.rag.factory import build_pipeline
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.pipeline = build_pipeline(settings)
+    app.state.records = RecordStore(settings.record_dir)
     yield
 
 

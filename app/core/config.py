@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/bishe"
     redis_url: str = "redis://localhost:6379/0"
     local_store_dir: str = "data/store"  # 第 1 周本地 JSON 书库目录（相对项目根目录）
+    record_dir: str = "data/records"  # 本地会话与 answer_logs 落盘目录（Postgres 未接入前）
 
     llm_base_url: str = "https://api.deepseek.com"
     llm_api_key: str = ""

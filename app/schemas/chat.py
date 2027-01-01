@@ -1,5 +1,5 @@
 from dataclasses import asdict
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,10 +29,16 @@ class PipelineConfigOverride(BaseModel):
         return self.model_dump(exclude_none=True)
 
 
+class HistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1)
+
+
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=500)
     session_id: str | None = None
-    book_id: int | None = None  # 伴读模式下绑定的当前书
+    book_id: int | None = None  # 省略=沿用会话绑定；显式 null=解绑回发现模式；传值=更新绑定
+    history: list[HistoryMessage] | None = None  # 可选：显式传入多轮历史，优先于会话存储的历史
     preset: str = "full"  # 消融预设：llm_only / basic_rag / hybrid / hybrid_rerank / full
     config: PipelineConfigOverride | None = None  # 可选：覆盖 PipelineConfig 的单个字段
 

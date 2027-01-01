@@ -1,7 +1,7 @@
 from app.providers.fake import FakeLLM
 from app.rag.config import PRESETS, build_config
 from app.rag.pipeline import RagPipeline
-from app.rag.prompts import REFUSAL_MESSAGE
+from app.rag.prompts import REFUSAL_MESSAGE, build_answer_prompt
 from app.rag.types import Candidate
 
 
@@ -80,3 +80,15 @@ async def test_stream_chat_emits_events_and_final_result():
     assert kinds[0] == "meta" and "delta" in kinds and kinds[-1] == "done"
     done = events[-1]["data"]
     assert done["answer"] == "回答[1]。" and [c["chunk_id"] for c in done["citations"]] == [101]
+
+
+def test_history_markers_are_stripped_from_prompt():
+    messages = build_answer_prompt(
+        query="它讲了什么",
+        candidates=[],
+        mode="companion",
+        subtask="content_understanding",
+        history=[{"role": "user", "content": "第20回讲了啥"}, {"role": "assistant", "content": "讲的是黄风岭[1][2]。"}],
+    )
+    assert messages[1] == {"role": "user", "content": "第20回讲了啥"}
+    assert messages[2] == {"role": "assistant", "content": "讲的是黄风岭。"}

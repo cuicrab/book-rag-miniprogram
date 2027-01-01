@@ -8,11 +8,16 @@
 
 - `CLAUDE.md` 项目底层约定：定位、当前状态、技术选型（已用/计划/不用）、目录职责、术语与枚举、命名约定、数据契约与引用协议、API 契约、运行环境、Git 工作流与防幻觉规则
 - 署名红线：仓库内所有提交与文件作者只留本人 `cuicrab`，禁止任何 AI/工具/第三方贡献署名或生成声明；新增 `.githooks/commit-msg` 与 `.githooks/pre-commit` 本地钩子拦截违规提交说明与暂存内容
+- `app/core/records.py` `RecordStore`：本地会话（`data/records/sessions/*.json`）与问答日志（`answer_logs.jsonl`）落盘，字段与 `answer_logs` 表对齐；非法 `session_id` 哈希成文件名防目录穿越
+- `/api/chat` 与 `/api/chat/stream` 多轮会话：自动读写历史与当前书绑定（`book_id` 省略继承、显式 `null` 解绑、传值更新），请求可用 `history` 显式覆盖；历史回答的 `[n]` 在 Prompt 组装时剥离
+- retrieve / rerank 阶段的 trace 记录完整候选列表（`chunk_id, book_id, score, source`），并随 `answer_logs` 落盘供复现与消融
+- 新增会话记录、本地日志、多轮绑定与历史清理相关单测（共 29 个）
 
 ### 变更
 
 - `.gitignore` 补充忽略 `.env.*`（保留 `.env.example` 模板），避免本地密钥文件被误提交
 - `/api/chat` 的 `config` 覆盖字段改为类型化模型 `PipelineConfigOverride`（未知字段直接 422），Swagger `/docs` 不再生成 `additionalProp1` 占位示例
+- `Settings` 新增 `RECORD_DIR`（默认 `data/records`），`.env.example` 同步；`ChatRequest` 新增可选 `history` 字段
 
 ### 修复
 
@@ -23,7 +28,7 @@
 - `PgHybridRetriever`：pgvector 稠密检索 + BM25 稀疏检索 + 元数据前置过滤 + RRF 融合
 - bge-m3 嵌入（本地 FlagEmbedding 或云端 embedding API）与增量建库
 - 接入 bge-reranker-v2-m3 重排
-- `/api/chat` 会话历史与 `answer_logs` 落库
+- PostgreSQL 版 `sessions / messages / answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录）
 - 小程序流式输出（`enableChunked`）与可点击引用卡片
 
 ## [0.2.0] - 2026-12-30

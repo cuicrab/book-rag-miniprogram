@@ -1,4 +1,13 @@
+import re
+
 from app.rag.types import Candidate
+
+_HISTORY_MARKER_RE = re.compile(r"\[\d+\]")
+
+
+def clean_history_content(role: str, content: str) -> str:
+    """历史回答里的 [n] 只对旧候选编号有效，带进新 Prompt 会干扰本次引用，直接去掉。"""
+    return _HISTORY_MARKER_RE.sub("", content) if role == "assistant" else content
 
 REFUSAL_MESSAGE = "知识库中未找到相关内容，换个说法或提供更多线索试试。"
 
@@ -27,7 +36,7 @@ def build_answer_prompt(
 ) -> list[dict[str, str]]:
     messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT if candidates else SYSTEM_PROMPT_FREE}]
     for turn in history or []:
-        messages.append({"role": turn["role"], "content": turn["content"]})
+        messages.append({"role": turn["role"], "content": clean_history_content(turn["role"], turn["content"])})
 
     parts: list[str] = []
     if rewritten_query and rewritten_query != query:
@@ -65,7 +74,9 @@ def format_candidates(candidates: list[Candidate]) -> str:
 
 
 def build_rewrite_prompt(query: str, history: list[dict[str, str]]) -> list[dict[str, str]]:
-    lines = [f"{'读者' if t['role'] == 'user' else '助手'}：{t['content']}" for t in history]
+    lines = [
+        f"{'读者' if t['role'] == 'user' else '助手'}：{clean_history_content(t['role'], t['content'])}" for t in history
+    ]
     lines.append(f"读者最新问题：{query}")
     return [
         {"role": "system", "content": REWRITE_PROMPT},

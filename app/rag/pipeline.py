@@ -21,10 +21,11 @@ def _ms_since(t: float) -> float:
     return round((time.perf_counter() - t) * 1000, 2)
 
 
-def _brief(candidates: list[Candidate], n: int = 5) -> list[dict[str, Any]]:
+def _brief(candidates: list[Candidate], n: int | None = None) -> list[dict[str, Any]]:
+    rows = candidates if n is None else candidates[:n]
     return [
         {"chunk_id": c.chunk_id, "book_id": c.book_id, "score": round(c.score, 4), "source": c.source}
-        for c in candidates[:n]
+        for c in rows
     ]
 
 
@@ -95,12 +96,12 @@ class RagPipeline:
         if cfg.use_retrieval:
             t = time.perf_counter()
             candidates = await self.retriever.retrieve(rewritten, config=cfg, decision=decision, book_id=book_id)
-            trace.append(StageTrace("retrieve", _ms_since(t), {"returned": len(candidates), "top": _brief(candidates)}))
+            trace.append(StageTrace("retrieve", _ms_since(t), {"returned": len(candidates), "candidates": _brief(candidates)}))
 
             if cfg.rerank and self.reranker is not None and candidates:
                 t = time.perf_counter()
                 candidates = await rerank_candidates(self.reranker, rewritten, candidates, top_k=cfg.rerank_top_k)
-                trace.append(StageTrace("rerank", _ms_since(t), {"returned": len(candidates), "top": _brief(candidates)}))
+                trace.append(StageTrace("rerank", _ms_since(t), {"returned": len(candidates), "candidates": _brief(candidates)}))
             else:
                 candidates = candidates[: cfg.rerank_top_k]
 
