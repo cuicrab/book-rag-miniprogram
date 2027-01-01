@@ -12,12 +12,17 @@
 - `/api/chat` 与 `/api/chat/stream` 多轮会话：自动读写历史与当前书绑定（`book_id` 省略继承、显式 `null` 解绑、传值更新），请求可用 `history` 显式覆盖；历史回答的 `[n]` 在 Prompt 组装时剥离
 - retrieve / rerank 阶段的 trace 记录完整候选列表（`chunk_id, book_id, score, source`），并随 `answer_logs` 落盘供复现与消融
 - 新增会话记录、本地日志、多轮绑定与历史清理相关单测（共 29 个）
+- `LocalHybridRetriever`（原 `LocalBM25Retriever` 升级）：内存 BM25 + 稠密向量（余弦相似度）+ RRF 融合，候选 `source` 为 `bm25` / `dense` / `rrf`；向量按书缓存 `data/store/embeddings/book_{id}.npy`，chunk 变化或换模型自动重建
+- `FastEmbedEmbedder`（fastembed + onnxruntime，本地 CPU，默认 `BAAI/bge-small-zh-v1.5` 512 维）与 `OpenAICompatEmbedder`（兼容 `/embeddings`，预留给云端 bge-m3）
+- 单元测试：dense 路检索、向量路章节/元数据过滤、混合 RRF 融合与去重、无 embedder 时降级（共 33 个）
 
 ### 变更
 
 - `.gitignore` 补充忽略 `.env.*`（保留 `.env.example` 模板），避免本地密钥文件被误提交
 - `/api/chat` 的 `config` 覆盖字段改为类型化模型 `PipelineConfigOverride`（未知字段直接 422），Swagger `/docs` 不再生成 `additionalProp1` 占位示例
 - `Settings` 新增 `RECORD_DIR`（默认 `data/records`），`.env.example` 同步；`ChatRequest` 新增可选 `history` 字段
+- `Settings` 新增 `EMBEDDING_BACKEND`（`fastembed` / `openai` / `none`，默认 `fastembed`）、`EMBEDDING_CACHE_DIR`、`EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY`；`EMBEDDING_MODEL` 默认改为 `BAAI/bge-small-zh-v1.5`、`EMBEDDING_DIM=512`；`pyproject.toml` 主依赖新增 `fastembed>=0.4`
+- `build_pipeline` 按 `EMBEDDING_BACKEND` 构建 embedder 并注入 `LocalHybridRetriever`；`basic_rag` 预设现在走 dense 路，`hybrid` / `full` 走 RRF（《西游记》实测：dense 检索 10–30ms，首次向量化 1941 块约 4.7 分钟已缓存）
 
 ### 修复
 
@@ -25,8 +30,8 @@
 
 ### 计划中
 
-- `PgHybridRetriever`：pgvector 稠密检索 + BM25 稀疏检索 + 元数据前置过滤 + RRF 融合
-- bge-m3 嵌入（本地 FlagEmbedding 或云端 embedding API）与增量建库
+- PostgreSQL + pgvector 版混合检索（本地内存版 dense + BM25 + RRF 已实现，见 `LocalHybridRetriever`）
+- bge-m3（1024 维）云端/GPU 嵌入实测与切换、增量建库（当前本地用 `bge-small-zh-v1.5`）
 - 接入 bge-reranker-v2-m3 重排
 - PostgreSQL 版 `sessions / messages / answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录）
 - 小程序流式输出（`enableChunked`）与可点击引用卡片

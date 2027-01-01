@@ -1,11 +1,27 @@
 from pathlib import Path
 
 from app.core.config import Settings, get_settings
-from app.providers.base import LLMProvider, Reranker
+from app.providers.base import EmbeddingProvider, LLMProvider, Reranker
+from app.providers.embedding import FastEmbedEmbedder, OpenAICompatEmbedder
 from app.providers.fake import FakeLLM
 from app.providers.openai_compat import OpenAICompatLLM
 from app.rag.pipeline import RagPipeline
-from app.rag.retrieve import LocalBM25Retriever, Retriever
+from app.rag.retrieve import LocalHybridRetriever, Retriever
+
+
+def _build_embedder(s: Settings) -> EmbeddingProvider | None:
+    backend = s.embedding_backend.strip().lower()
+    if backend in ("", "none", "off"):
+        return None
+    if backend == "fastembed":
+        return FastEmbedEmbedder(model_name=s.embedding_model, cache_dir=s.embedding_cache_dir)
+    if backend == "openai":
+        api_key = s.embedding_api_key or s.llm_api_key
+        base_url = s.embedding_base_url or s.llm_base_url
+        if not api_key:
+            return None
+        return OpenAICompatEmbedder(api_key=api_key, base_url=base_url, model=s.embedding_model, dim=s.embedding_dim)
+    raise ValueError(f"未知 EMBEDDING_BACKEND：{s.embedding_backend!r}（可选 fastembed / openai / none）")
 
 
 def build_pipeline(settings: Settings | None = None) -> RagPipeline:
@@ -16,8 +32,9 @@ def build_pipeline(settings: Settings | None = None) -> RagPipeline:
     else:
         llm = FakeLLM()
 
-    # 第 1 周：本地 JSON 书库 + 内存 BM25；第 4 周替换为 PgHybridRetriever（pgvector + BM25 + RRF）
-    retriever: Retriever = LocalBM25Retriever(Path(s.local_store_dir))
-    # TODO(第 4 周)：接入 BgeReranker / 云端 rerank API
+    # 本地 JSON 书库 + 内存混合检索（BM25 + dense + RRF）；PostgreSQL/pgvector 版 PgHybridRetriever 仍为 TODO
+    embedder = _build_embedder(s)
+    retriever: Retriever = LocalHybridRetriever(Path(s.local_store_dir), embedder=embedder)
+    # TODO：接入 BgeReranker / 云端 rerank API
     reranker: Reranker | None = None
     return RagPipeline(llm=llm, retriever=retriever, reranker=reranker)

@@ -17,18 +17,18 @@
 | 已实现并验证 | 只是骨架 / 计划中（**不得说成已实现**） |
 |---|---|
 | TXT/EPUB 解析、繁转简、按回目切章、章节内切分、本地 JSON 书库 | PostgreSQL + pgvector 建库与检索（`PgHybridRetriever` 仍是 `NotImplementedError`） |
-| `LocalBM25Retriever` 内存 BM25 + 章节过滤 + 元数据过滤 | 稠密向量检索（bge-m3 / 云端 embedding）、RRF 融合 |
+| `LocalHybridRetriever` 本地混合检索：内存 BM25 + fastembed 向量（`bge-small-zh-v1.5`，512 维）+ RRF 融合，章节/元数据过滤 | `pgvector` 版混合检索（`PgHybridRetriever` 仍是 `NotImplementedError`）；bge-m3（1024 维）云端/GPU 嵌入实测与切换 |
 | 完整 RAG 管线（路由→改写→检索→重排(空)→拒答→生成→引用校验→整形） | 重排（bge-reranker-v2-m3 未接入，`reranker=None`） |
 | DeepSeek 真实问答 + `[n]` 引用回填（《西游记》book_id=1）；本地会话历史与 `answer_logs` 落盘（`data/records/`） | Postgres 版 `sessions/messages/answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录） |
 | `/api/chat`、`/api/chat/stream`（SSE）、`/api/books*`、`/api/admin/*`、`/health` | 小程序流式输出（当前非流式调 `/api/chat`） |
-| `eval/` 指标函数与评测脚本、29 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
+| `eval/` 指标函数与评测脚本、33 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
 
 已知数据：`data/raw/xiyouji.txt`（Gutenberg #23962，繁体原文已转简体）入库为 `book_id=1`，100 回、1941 个片段，平均约 425 字。`data/` 与 `.env` 不进仓库。
 
 ## 3. 技术选型（已用 / 计划 / 明确不用）
 
-- **已用**：Python 3.13（`.venv`）、FastAPI、Uvicorn、Pydantic v2 + pydantic-settings、SQLAlchemy 2（仅表定义与 `books/admin` 只读接口）、OpenAI 兼容 SDK（DeepSeek，`deepseek-chat`，返回模型名 `deepseek-flash`）、jieba + rank_bm25、ebooklib + BeautifulSoup、OpenCC（`t2s`）、wechat 原生小程序骨架。
-- **计划（按设计文档）**：PostgreSQL 16 + pgvector 0.8（HNSW，余弦距离 `<=>`）、bge-m3（1024 维）、bge-reranker-v2-m3（Top-20 → Top-5）、RRF（k=60）、本地 vLLM Qwen3-8B 仅作对照实验、Redis（可选）。
+- **已用**：Python 3.13（`.venv`）、FastAPI、Uvicorn、Pydantic v2 + pydantic-settings、SQLAlchemy 2（仅表定义与 `books/admin` 只读接口）、OpenAI 兼容 SDK（DeepSeek，`deepseek-chat`，返回模型名 `deepseek-flash`）、jieba + rank_bm25、fastembed + onnxruntime（本地 embedding，默认 `BAAI/bge-small-zh-v1.5` 512 维，CPU 可跑，模型缓存 `data/models/fastembed`）、ebooklib + BeautifulSoup、OpenCC（`t2s`）、wechat 原生小程序骨架。
+- **计划（按设计文档）**：PostgreSQL 16 + pgvector 0.8（HNSW，余弦距离 `<=>`）、bge-m3（1024 维，云端 embedding 接口经 `OpenAICompatEmbedder` 或 GPU 版 `BgeM3Embedder`）、bge-reranker-v2-m3（Top-20 → Top-5）、本地 vLLM Qwen3-8B 仅作对照实验、Redis（可选）。
 - **明确不用**：Milvus、Elasticsearch、MySQL、Taro/uni-app、LangChain/LangGraph 重框架（编排是 `app/rag/pipeline.py` 的显式函数，便于日志与消融）、开放域闲聊、电子书在线阅读、借还交易。
 - **绝不能编造**：不要说项目已用 pgvector / Milvus / LangChain / Redis / 本地模型、不要说已有 300 条测试集或消融结果。
 
@@ -45,6 +45,7 @@ app/
 ├── models/tables.py     # 六张表：books / chapters / chunks / chat_sessions / messages / answer_logs
 ├── providers/           # 模型接口抽象：LLMProvider / EmbeddingProvider / Reranker
 │   ├── openai_compat.py # OpenAICompatLLM（DeepSeek 等）
+│   ├── embedding.py     # FastEmbedEmbedder（本地 ONNX，bge-small-zh-v1.5）与 OpenAICompatEmbedder（云端 /embeddings）
 │   ├── fake.py          # FakeLLM（无 Key 或单测时占位）
 │   └── bge.py           # BgeM3Embedder / BgeReranker（需 pip install -e ".[models]"，未接入主链路）
 ├── schemas/             # Pydantic 请求/响应：chat.py（ChatRequest/ChatResponse/CitationOut/…）、book.py
@@ -57,7 +58,7 @@ app/
     ├── types.py         # Candidate / RouteDecision / Citation / BookRec / StageTrace / ChatResult / Mode / Subtask
     ├── route.py         # detect_mode / route / parse_chapter_ref / extract_filters / classify_subtask
     ├── rewrite.py       # rewrite_query（仅多轮或含指代词时调 LLM）
-    ├── retrieve.py      # rrf_fuse、Retriever 协议、NullRetriever、LocalBM25Retriever、PgHybridRetriever(TODO)
+    ├── retrieve.py      # rrf_fuse、Retriever 协议、NullRetriever、LocalHybridRetriever（BM25 + dense + RRF）、PgHybridRetriever(TODO)
     ├── rerank.py        # rerank_candidates（调 Reranker.score，线程池）
     ├── prompts.py       # SYSTEM_PROMPT / SYSTEM_PROMPT_FREE / REWRITE_PROMPT / REFUSAL_MESSAGE / build_answer_prompt
     ├── generate.py      # parse_output（拆尾部 ```json 块）、resolve_citations（校验并剔除越界 [n]）
@@ -103,10 +104,12 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 | preset | dense | bm25 | rerank | rewrite | 说明 |
 |---|---|---|---|---|---|
 | `llm_only` | ✗ | ✗ | ✗ | ✗ | 纯大模型基线 |
-| `basic_rag` | ✓ | ✗ | ✗ | ✗ | 基础 RAG（当前仅有 BM25，dense 未接入时该组不会召回） |
-| `hybrid` | ✓ | ✓ | ✗ | ✗ | 混合检索 |
-| `hybrid_rerank` | ✓ | ✓ | ✓ | ✗ | 加重排 |
+| `basic_rag` | ✓ | ✗ | ✗ | ✗ | 基础 RAG（仅向量路 dense） |
+| `hybrid` | ✓ | ✓ | ✗ | ✗ | 混合检索（dense + BM25，RRF 融合，候选 source=rrf） |
+| `hybrid_rerank` | ✓ | ✓ | ✓ | ✗ | 加重排（重排未接入时等同 hybrid） |
 | `full`（默认） | ✓ | ✓ | ✓ | ✓ | 完整链路 |
+
+未配置 embedder（`EMBEDDING_BACKEND=none`）时 dense 路自动跳过：只开 dense 的配置会返回空并拒答。
 
 `PipelineConfig` 字段（API `config` 覆盖只允许这些键）：`dense`、`bm25`、`rerank`、`rewrite`、`dense_top_k`(20)、`bm25_top_k`(20)、`rrf_k`(60)、`fused_top_k`(20)、`rerank_top_k`(5)、`score_threshold`(None=不拒答阈值)、`temperature`(0.1)、`max_output_tokens`(600)、`history_turns`(4)。
 
@@ -139,6 +142,8 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 ```
 
 切分约定：`TARGET_TOKENS=500`（中文按 1 字≈1 token 估算）、`OVERLAP_RATIO=0.12`、`token_count = len(text)`；`text` 不含上下文头，上下文头由 `chunk.context_header` 单独存、索引与 Prompt 展示时拼接。公版 TXT 没有真实页码，`page_start/page_end` 保持 `null`（不要编页码）。
+
+向量缓存：`data/store/embeddings/book_{book_id}.npy`（L2 归一化 float32 矩阵，行序与 chunks 一致）与 `book_{book_id}.json`（`model, dim, count, ids_sha1`）；模型名或 chunk 列表变化自动重建。嵌入文本为 `context_header + "\n" + text`。首次构建《西游记》1941 块 CPU 约 4–5 分钟，之后启动直接加载。
 
 **Postgres 六张表**（`app/models/tables.py`，字段以代码为准）：`books`（元数据 + 模拟馆藏/价格/评分，`source` 标注来源）、`chapters`、`chunks`（`embedding Vector(1024)`）、`chat_sessions`（`book_id` 可空 = 当前书）、`messages`、`answer_logs`（问题、改写、候选人、prompt、raw_output、answer、citations、books、耗时、tokens、model、config）。
 
@@ -173,7 +178,7 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
   可选依赖组：`dev`（pytest/pytest-asyncio）、`ingest`（ebooklib/bs4/lxml/jieba/rank-bm25/chardet/opencc）、`pdf`（pymupdf，体积大，用时再装）、`models`（FlagEmbedding+torch，本机 Intel Mac 未装）、`eval`（ragas）。
 - 启动：`.venv/bin/python -m uvicorn app.main:app --reload --port 8000`（**不要**直接 `python app/main.py`）；Swagger 在 `/docs`。
 - 入库：`.venv/bin/python -m ingest.run --path data/raw/xiyouji.txt --book-id 1 --title 西游记 --author 吴承恩 --genre 古典小说 --length-class 长篇 --difficulty 中等 --age-range 初中`。同一 `book_id` 重跑会覆盖对应 JSON。
-- 测试：`.venv/bin/python -m pytest -q`（当前 29 个用例，全部离线：conftest 强制 `LLM_API_KEY=""` 并把 `LOCAL_STORE_DIR`、`RECORD_DIR` 指向临时目录）。
+- 测试：`.venv/bin/python -m pytest -q`（当前 33 个用例，全部离线：conftest 强制 `LLM_API_KEY=""`、`EMBEDDING_BACKEND=none` 并把 `LOCAL_STORE_DIR`、`RECORD_DIR` 指向临时目录；dense 用例自行注入 `FakeEmbedder`）。
 - 评测：`.venv/bin/python -m eval.run_eval --testset eval/testset.example.jsonl --preset full --out eval/runs/dev.jsonl`。
 - 密钥：只写在本地 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，仅 `.env.example` 入库）；**不得**把 Key 写进代码、提交、日志或回复。`.env` 当前已配置 DeepSeek Key（`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-chat`）；`LLM_API_KEY` 为空时 `factory` 自动退回 `FakeLLM`。
 - 性能事实：首次检索请求要建内存 BM25 索引（《西游记》1941 块约 7 秒，一次性）；热身后检索约 5–10ms，真实问答整答约 0.5–2 秒。公版书解析注意：Gutenberg 回目有“第二七回”这类逐位简写，必须走 `cn_to_int`；EPUB 版第 88 回标题与正文合段，同一本书优先用 TXT。

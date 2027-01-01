@@ -20,6 +20,7 @@ dependencies = [
     "redis>=5.0",
     "python-dotenv>=1.0",
     "numpy>=1.26",
+    "fastembed>=0.4",
 ]
 
 [project.optional-dependencies]

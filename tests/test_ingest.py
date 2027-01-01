@@ -1,9 +1,11 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from app.rag.config import PipelineConfig
-from app.rag.retrieve import LocalBM25Retriever
+from app.providers.base import EmbeddingProvider
+from app.rag.config import PRESETS, PipelineConfig
+from app.rag.retrieve import LocalHybridRetriever
 from app.rag.route import route
 from ingest.chunk import chunk_book
 from ingest.parse import ParsedBook, ParsedChapter, parse_book
@@ -138,7 +140,7 @@ def test_save_and_load_book_roundtrip(store_dir):
 
 
 async def test_local_bm25_companion_filters_by_chapter(store_dir):
-    retriever = LocalBM25Retriever(store_dir)
+    retriever = LocalHybridRetriever(store_dir)
     cfg = PipelineConfig(dense=False, bm25=True)
 
     decision = route("孙悟空大闹天宫", mode="companion", book_id=1)
@@ -153,7 +155,7 @@ async def test_local_bm25_companion_filters_by_chapter(store_dir):
 
 
 async def test_local_bm25_discover_applies_metadata_filters(store_dir):
-    retriever = LocalBM25Retriever(store_dir)
+    retriever = LocalHybridRetriever(store_dir)
     cfg = PipelineConfig(dense=False, bm25=True)
 
     decision = route("想找本不烧脑的科幻短篇", mode="discover")
@@ -167,7 +169,76 @@ async def test_local_bm25_discover_applies_metadata_filters(store_dir):
 
 
 async def test_local_bm25_returns_empty_when_bm25_disabled(store_dir):
-    retriever = LocalBM25Retriever(store_dir)
+    retriever = LocalHybridRetriever(store_dir)
     cfg = PipelineConfig(dense=False, bm25=False)
+    decision = route("孙悟空", mode="companion", book_id=1)
+    assert await retriever.retrieve("孙悟空", config=cfg, decision=decision, book_id=1) == []
+
+
+class FakeEmbedder(EmbeddingProvider):
+    """测试用 3 维词袋向量：孙悟空→第 0 维、宇宙飞船/星际→第 1 维、其他→第 2 维。"""
+
+    model_name = "fake-embedder"
+    dim = 3
+
+    def encode(self, texts, *, batch_size=16):
+        rows = []
+        for t in texts:
+            v = [0.0, 0.0, 0.0]
+            if "孙悟空" in t:
+                v[0] = 1.0
+            if "宇宙飞船" in t or "星际" in t:
+                v[1] = 1.0
+            if v == [0.0, 0.0, 0.0]:
+                v[2] = 1.0
+            rows.append(v)
+        return np.asarray(rows, dtype=np.float32)
+
+
+async def test_dense_retrieval_uses_embedder_and_writes_cache(store_dir):
+    embedder = FakeEmbedder()
+    retriever = LocalHybridRetriever(store_dir, embedder=embedder)
+    cfg = PipelineConfig(dense=True, bm25=False)
+
+    decision = route("孙悟空大闹天宫", mode="companion", book_id=1)
+    res = await retriever.retrieve("孙悟空", config=cfg, decision=decision, book_id=1)
+    assert res and res[0].source == "dense" and res[0].book_id == 1
+    assert "孙悟空" in res[0].text and res[0].score > 0.9
+    assert (store_dir / "embeddings" / "book_1.npy").exists()
+    assert (store_dir / "embeddings" / "book_1.json").exists()
+
+    # 章节过滤同样作用于向量路
+    decision2 = route("第2回唐僧去取经", mode="companion", book_id=1)
+    res2 = await retriever.retrieve("唐僧取经", config=cfg, decision=decision2, book_id=1)
+    assert res2 and all(c.chapter_title == "观音奉旨上长安" for c in res2)
+
+
+async def test_dense_discover_respects_metadata_filters(store_dir):
+    retriever = LocalHybridRetriever(store_dir, embedder=FakeEmbedder())
+    cfg = PipelineConfig(dense=True, bm25=False)
+    decision = route("想找本不烧脑的科幻短篇", mode="discover")
+    res = await retriever.retrieve("宇宙飞船", config=cfg, decision=decision)
+    assert res and {c.book_id for c in res} == {3}
+
+
+async def test_hybrid_fuses_two_paths_with_rrf(store_dir):
+    retriever = LocalHybridRetriever(store_dir, embedder=FakeEmbedder())
+    cfg = PipelineConfig(dense=True, bm25=True, rrf_k=60, fused_top_k=10)
+
+    # 伴读范围内：两路都有结果 → 统一 source=rrf，且按 chunk_id 去重
+    decision = route("孙悟空大闹天宫", mode="companion", book_id=1)
+    res = await retriever.retrieve("孙悟空大闹天宫", config=cfg, decision=decision, book_id=1)
+    assert res and all(c.source == "rrf" for c in res)
+    assert len({c.chunk_id for c in res}) == len(res)
+    assert res[0].book_id == 1 and "孙悟空" in "".join(c.text for c in res[:2])
+
+    # 两路都启用但只开一路有结果时，退化为单路结果（source 保持 bm25/dense）
+    only_bm25 = await retriever.retrieve("桃园结义", config=cfg, decision=route("桃园结义", mode="companion", book_id=2), book_id=2)
+    assert only_bm25
+
+
+async def test_dense_only_config_returns_empty_without_embedder(store_dir):
+    retriever = LocalHybridRetriever(store_dir)  # 无 embedder
+    cfg = PRESETS["basic_rag"]
     decision = route("孙悟空", mode="companion", book_id=1)
     assert await retriever.retrieve("孙悟空", config=cfg, decision=decision, book_id=1) == []
