@@ -6,11 +6,34 @@
 
 ### 计划中
 
+- 扩量公版书（书目清单 `data/catalog.jsonl`、`ingest/run.py --catalog` 批量入库、`scripts/check_ingest.py` 入库质检）
+- 开发集标注（`eval/dev.jsonl` 约 40 条，六类子任务 + `no_answer`）与标注辅助脚本 `eval/label_helper.py`
+- 第一版 baseline 对比表（BM25-only / dense-only / hybrid + 完整链路的拒答率、延迟、tokens）
 - PostgreSQL + pgvector 版混合检索（本地内存版 dense + BM25 + RRF 已实现，见 `LocalHybridRetriever`）
 - bge-m3（1024 维）云端/GPU 嵌入实测与切换、增量建库（当前本地用 `bge-small-zh-v1.5`）
 - 接入 bge-reranker-v2-m3 重排
 - PostgreSQL 版 `sessions / messages / answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录）
 - 小程序流式输出（`enableChunked`）与可点击引用卡片
+
+## [0.4.0] - 2027-01-02
+
+### 新增
+
+- `eval/run_eval.py` 新增 `--retrieval-only`（别名 `--skip-llm`）：只跑路由 → 改写 → 检索 → 重排，不调生成模型，用于零成本的纯检索评测；该模式下默认关闭 `rewrite` 以免触发 LLM 改写（`--override` 显式指定 `rewrite` 时以覆盖为准）
+- `eval/run_eval.py` 新增 `--override '<JSON>'`：经 `build_config` 校验后覆盖 `PipelineConfig` 任意字段（非法 JSON、非对象、未知字段直接报错退出），不改预设即可对比 BM25-only、dense-only、hybrid 三组检索配置
+- 评测汇总按 `subtask` 分层：控制台表格输出 overall 行 + 各子任务行（`n`、`chunk_R@5`、`MRR@5`、`nDCG@10`、`book_R@10`、`book_nDCG@10`、`refusal`、`avg_ms`），单列 `no_answer` 子集拒答率与平均延迟，并附同内容的 JSON 汇总行
+- 逐条结果补充 `retrieval_only`、`no_answer`、`predicted_subtask`、`rewritten_query`、`retrieval_candidates`（trace 中的完整候选 `chunk_id / book_id / score / source`）、`ranked_chunks`、`ranked_books`、`book_ndcg@10`；测试集支持可选字段 `no_answer`（知识库无答案题，用于测拒答）、`history`（多轮历史）
+- 评测开始前预热书库、BM25 索引与向量缓存，避免首题冷启动（BM25 建索引约 7 秒）混入平均延迟；预热后示例集三组配置平均延迟约 8–18ms
+- `tests/test_eval.py` 新增 6 个用例：`rerank` 阶段优先取排序、`book_id` 去重保序、`--override` 解析与非法输入、trace 排序与 `citations` 对照（含 MRR / nDCG 校验）、`--retrieval-only` 不调 LLM 且应用覆盖、分层汇总与 `no_answer` 拒答率（测试总数 39）
+
+### 修复
+
+- 检索指标取数错误：原实现用模型正文引用的 `citations` / `books` 当检索排序（通常只有 1–3 条，且受生成结果影响），现改为从 `trace` 的 `retrieve` / `rerank` 阶段读取完整候选顺序（有 `rerank` 阶段取重排后的顺序）：带 `gold_chunks` 的题算 chunk Recall@5、MRR@5、nDCG@10；带 `gold_books` 的题按候选顺序对 `book_id` 去重取首次出现，算书级 Recall@10、nDCG@10；无对应 gold 的指标记为 `null` 并在汇总中跳过，不再按 0 计入均值
+- `eval/testset.example.jsonl` 的占位 gold ID（`chunk_id` 101/102、`book_id` 12/15/27 在书库中都不存在）换成《西游记》真实 `chunk_id` / `book_id`；发现题查询改为现有书库可命中的“想找本长篇古典小说”，发现类只标书级 gold；示例集跑通 BM25-only / dense-only / hybrid 三组检索-only 评测（输出 `eval/runs/dev.jsonl` 等，该目录不入库）
+
+### 变更
+
+- `eval/run_eval.py` 的 `evaluate()` 参数扩展：`preset` 默认值改为 `"full"`，新增关键字参数 `overrides`、`retrieval_only`；`--out` 默认仍为 `eval/runs/dev.jsonl`
 
 ## [0.3.0] - 2027-01-01
 

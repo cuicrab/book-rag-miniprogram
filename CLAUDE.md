@@ -12,7 +12,7 @@
 
 读者用日常语言提问，系统先在图书知识库里检索原书片段，再让大模型只基于这些片段作答，每条结论带 `[n]` 出处并可回溯到书名 / 回目 / 原文片段。三个关键词：**找得到、说得准、查得回**。
 
-## 2. 当前状态（截至 2026-12-30，v0.2.0）
+## 2. 当前状态（截至 2027-01-02，v0.4.0）
 
 | 已实现并验证 | 只是骨架 / 计划中（**不得说成已实现**） |
 |---|---|
@@ -21,7 +21,7 @@
 | 完整 RAG 管线（路由→改写→检索→重排(空)→拒答→生成→引用校验→整形） | 重排（bge-reranker-v2-m3 未接入，`reranker=None`） |
 | DeepSeek 真实问答 + `[n]` 引用回填（《西游记》book_id=1）；本地会话历史与 `answer_logs` 落盘（`data/records/`） | Postgres 版 `sessions/messages/answer_logs` 落库与 `/api/admin` 日志查询（当前为本地 JSON 记录） |
 | `/api/chat`、`/api/chat/stream`（SSE）、`/api/books*`、`/api/admin/*`、`/health` | 小程序流式输出（当前非流式调 `/api/chat`） |
-| `eval/` 指标函数与评测脚本、33 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
+| `eval/` 指标函数与评测脚本（trace 取检索排序、`--retrieval-only`、`--override`、按 subtask 分层汇总）、39 个 pytest 用例 | RAGAS 生成指标、300 条标注集、消融实验 |
 
 已知数据：`data/raw/xiyouji.txt`（Gutenberg #23962，繁体原文已转简体）入库为 `book_id=1`，100 回、1941 个片段，平均约 425 字。`data/` 与 `.env` 不进仓库。
 
@@ -71,7 +71,7 @@ ingest/                  # 离线建库
 ├── store.py             # 本地 JSON 书库 data/store/books/{book_id}.json（save/load/next_book_id）
 ├── embed.py             # Postgres 入库 embed_and_load（TODO）
 └── run.py               # 命令行：python -m ingest.run --path ... --book-id ...
-eval/                    # metrics.py（recall_at_k/mrr_at_k/ndcg_at_k）、run_eval.py、testset.example.jsonl
+eval/                    # metrics.py（recall_at_k/mrr_at_k/ndcg_at_k）、run_eval.py（检索指标从 trace 取排序；--retrieval-only / --override / 分层汇总）、testset.example.jsonl
 scripts/init_db.py       # Postgres 建表 + CREATE EXTENSION vector
 miniprogram/             # 微信原生小程序骨架（pages/chat，非流式；apiBase 在 app.js）
 tests/                   # pytest：route / retrieve / generate / pipeline / ingest / api
@@ -179,7 +179,7 @@ tests/                   # pytest：route / retrieve / generate / pipeline / ing
 - 启动：`.venv/bin/python -m uvicorn app.main:app --reload --port 8000`（**不要**直接 `python app/main.py`）；Swagger 在 `/docs`。
 - 入库：`.venv/bin/python -m ingest.run --path data/raw/xiyouji.txt --book-id 1 --title 西游记 --author 吴承恩 --genre 古典小说 --length-class 长篇 --difficulty 中等 --age-range 初中`。同一 `book_id` 重跑会覆盖对应 JSON。
 - 测试：`.venv/bin/python -m pytest -q`（当前 33 个用例，全部离线：conftest 强制 `LLM_API_KEY=""`、`EMBEDDING_BACKEND=none` 并把 `LOCAL_STORE_DIR`、`RECORD_DIR` 指向临时目录；dense 用例自行注入 `FakeEmbedder`）。
-- 评测：`.venv/bin/python -m eval.run_eval --testset eval/testset.example.jsonl --preset full --out eval/runs/dev.jsonl`。
+- 评测：`.venv/bin/python -m eval.run_eval --testset eval/testset.example.jsonl --preset full --out eval/runs/dev.jsonl`；只测检索加 `--retrieval-only`，对比检索配置加 `--override '{"dense": false, "bm25": true}'`（BM25-only / dense-only / hybrid）。逐条结果字段含 `retrieval_candidates / ranked_chunks / ranked_books`、`chunk_recall@5 / mrr@5 / ndcg@10 / book_recall@10 / book_ndcg@10`（无对应 gold 时为 `null`）、`refused`、`latency_ms`；测试集可选字段 `no_answer`、`history`。
 - 密钥：只写在本地 `.env`（`.gitignore` 忽略 `.env` 与 `.env.*`，仅 `.env.example` 入库）；**不得**把 Key 写进代码、提交、日志或回复。`.env` 当前已配置 DeepSeek Key（`LLM_BASE_URL=https://api.deepseek.com`、`LLM_MODEL=deepseek-chat`）；`LLM_API_KEY` 为空时 `factory` 自动退回 `FakeLLM`。
 - 性能事实：首次检索请求要建内存 BM25 索引（《西游记》1941 块约 7 秒，一次性）；热身后检索约 5–10ms，真实问答整答约 0.5–2 秒。公版书解析注意：Gutenberg 回目有“第二七回”这类逐位简写，必须走 `cn_to_int`；EPUB 版第 88 回标题与正文合段，同一本书优先用 TXT。
 

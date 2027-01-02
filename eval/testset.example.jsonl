@@ -1,3 +1,3 @@
-{"id": "c001", "query": "第20回主角干了啥", "mode": "companion", "book_id": 1, "subtask": "content_understanding", "gold_chunks": [101], "gold_books": [], "reference_answer": ""}
-{"id": "f001", "query": "想找本不烧脑的科幻短篇", "mode": "discover", "book_id": null, "subtask": "condition_search", "gold_chunks": [], "gold_books": [12, 15, 27], "reference_answer": ""}
-{"id": "f002", "query": "有没有讲唐僧取经的书", "mode": "discover", "book_id": null, "subtask": "topic_explore", "gold_chunks": [101, 102], "gold_books": [1], "reference_answer": ""}
+{"id": "c001", "query": "第20回主角干了啥", "mode": "companion", "book_id": 1, "subtask": "content_understanding", "gold_chunks": [100380, 100385], "gold_books": [], "reference_answer": ""}
+{"id": "f001", "query": "想找本长篇古典小说", "mode": "discover", "book_id": null, "subtask": "condition_search", "gold_chunks": [], "gold_books": [1], "reference_answer": ""}
+{"id": "f002", "query": "有没有讲唐僧取经的书", "mode": "discover", "book_id": null, "subtask": "topic_explore", "gold_chunks": [], "gold_books": [1], "reference_answer": ""}
